@@ -1,0 +1,22 @@
+{
+  "name": "santa-skate-3d-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "models": "node tools/sculpt.mjs",
+    "build": "node tools/build.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "bench": "node tools/bench.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.0.0",
+    "@gltf-transform/extensions": "^4.0.0",
+    "@gltf-transform/functions": "^4.0.0",
+    "esbuild": "^0.28.0",
+    "meshoptimizer": "^0.22.0"
+  }
+}

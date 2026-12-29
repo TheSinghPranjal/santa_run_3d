@@ -1,0 +1,49 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { Kit, displacedRock } from '../rendering/GeometryKit.js';
+import { palm, pine } from '../environment/FractalTrees.js';
+import { Batch } from '../rendering/Batch.js';
+import { LOD } from '../config.js';
+import { stylise } from '../rendering/materials.js';
+import { paint } from './Santa.js';
+import deerGlb from '../../assets/models/reindeer.glb';
+import snowGlb from '../../assets/models/snowman.glb';
+
+const parse = b => new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
+/** Loads and builds the twelve obstacle prefabs for a biome. */
+export class ObstacleModels {
+  constructor(U, propMat, chunks) { this.U = U; this.propMat = propMat; this.chunks = chunks; this.skinMat = stylise(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.7 }), U, { rim: 0.32, key: 'critter' }); }
+  async load() { [this.deer, this.snow] = (await Promise.all([parse(deerGlb), parse(snowGlb)])).map(g => g.scene); }
+  setWorld(w) {
+    this.geo?.forEach(G => Object.values(G).forEach(g => g.dispose())); const T = w.biome === 'tropical'; this.T = T; this.geo = [0, 1].map(l => this.#shapes(T, l));
+    const skin = (sc, pal) => sc.traverse(o => { if (o.isSkinnedMesh) { paint(o.geometry, pal); o.material = this.skinMat; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });      // the obstacle manager culls these itself
+    skin(this.deer, ['#a0683c', '#ecd9b8', '#2c1c14', '#ead0a6', '#e02a22', '#0c0806', '#c8161d', '#f2b632', '#1f7a43']);
+    skin(this.snow, T ? ['#e9c48a', '#3a2a1e', '#f07a1c', '#1f9a8a', '#d8a24a', '#c8161d', '#7a5230'] : ['#f6faff', '#1a1a1e', '#f07a1c', '#c8161d', '#1b1b22', '#c8161d', '#6b4526']);
+  }
+  /** Every still obstacle at one level of detail. */
+  #shapes(T, lod) {
+    const G = {}; G.tree = T ? palm(31, 0.7, lod) : pine(31, 3.7, lod); G.rockA = displacedRock(41, lod ? 2 : 4, 0.95); G.rockB = displacedRock(47, lod ? 2 : 4, 0.85);
+    { const k = new Kit(lod), bark = { color: T ? '#8a6a48' : '#6b4a30', color2: T ? '#a98a62' : '#8a6444', mix: (x, y, z) => 0.5 + 0.5 * Math.sin(Math.atan2(y, z) * 11 + x * 3), rough: 0.9, wood: 0.7 }, c = new THREE.CylinderGeometry(0.33, 0.36, 4.5, 18, 12), P = c.attributes.position; for (let i = 0; i < P.count; i++) { const a = Math.atan2(P.getX(i), P.getZ(i)), q = 1 + 0.05 * Math.sin(a * 7 + P.getY(i) * 2) + 0.04 * Math.sin(P.getY(i) * 5 + a * 2); P.setX(i, P.getX(i) * q); P.setZ(i, P.getZ(i) * q); } c.computeVertexNormals(); k.add(c, bark, { p: [0, 0.33, 0], r: [0, 0, Math.PI / 2] }); for (const s of [1, -1]) for (let i = 0; i < 4; i++) k.cyl(0.32 - i * 0.075, 0.32 - i * 0.075, 0.02 + i * 0.012, { color: i % 2 ? '#b98a56' : '#dcb27c', rough: 0.85 }, { p: [s * 2.25, 0.33, 0], r: [0, 0, Math.PI / 2] }, 18); k.cyl(0.07, 0.11, 0.55, bark, { p: [-0.9, 0.72, 0.06], r: [0.3, 0, 0.5] }, 8); k.cyl(0.06, 0.1, 0.45, bark, { p: [1.2, 0.62, -0.14], r: [-0.5, 0, -0.5] }, 8); for (let i = 0; i < 9; i++) k.ball(0.23, { color: T ? '#6fa238' : '#f6faff', rough: 0.95 }, { p: [-1.9 + i * 0.47, 0.58 + 0.03 * Math.sin(i * 2), 0], s: [1.35, 0.42, 1.05] }, 9); G.log = k.build(); }
+    { const k = new Kit(lod), post = { color: '#8a5c34', rough: 0.8, wood: 1 }; for (const x of [-1.15, 1.15]) { k.box(0.16, 1.15, 0.16, post, { p: [x, 0.5, 0] }, 0.03); k.box(0.12, 0.12, 0.9, post, { p: [x, 0.07, 0] }, 0.03); } for (const y of [0.42, 0.82]) for (let i = 0; i < 7; i++) k.box(0.4, 0.26, 0.09, { color: i % 2 ? '#fff6ea' : '#d8232f', rough: 0.45 }, { p: [-1.2 + i * 0.4, y, 0.07] }, 0.015); for (const x of [-1.15, 1.15]) { k.cyl(0.075, 0.09, 0.08, { color: '#33343a' }, { p: [x, 1.12, 0] }, 10); k.ball(0.1, { color: '#ffb02e', glow: 1.6 }, { p: [x, 1.2, 0] }, 12); } k.ring(0.16, 0.05, { color: '#2c6b38', rough: 0.95 }, { p: [0, 1.0, 0.16] }, 18, 7); if (!T) k.box(2.9, 0.1, 0.2, { color: '#f6faff' }, { p: [0, 1.0, 0.07] }, 0.05); G.barrier = k.build(); }
+    { const k = new Kit(lod); if (T) { const cr = { color: '#a97845', rough: 0.85, wood: 1 }, dk = { color: '#6d4626', rough: 0.85, wood: 0.6 }, crate = (x, y, z, s, a) => { k.box(s, s, s, cr, { p: [x, y, z], r: [0, a, 0] }, 0.03); for (const q of [1, -1]) for (const e of [1, -1]) { k.box(s * 1.04, s * 0.14, s * 0.06, dk, { p: [x + Math.sin(a) * q * s * 0.5, y + e * s * 0.42, z + Math.cos(a) * q * s * 0.5], r: [0, a, 0] }, 0.01); } }; crate(-0.45, 0.42, 0, 0.84, 0.2); crate(0.5, 0.36, 0.12, 0.72, -0.35); crate(0, 1.05, 0.05, 0.62, 0.6); for (const [x, z] of [[0.98, -0.35], [-1.0, -0.3]]) { k.cyl(0.27, 0.23, 0.42, { ...cr, color: '#94653a' }, { p: [x, 0.64, z] }, 14); k.cyl(0.23, 0.27, 0.42, { ...cr, color: '#94653a' }, { p: [x, 0.22, z] }, 14); for (const y of [0.16, 0.43, 0.7]) k.ring(0.262, 0.022, { color: '#4a4d55', metal: 0.7, rough: 0.45 }, { p: [x, y, z], r: [Math.PI / 2, 0, 0] }, 20, 6); } k.ball(0.17, { color: '#7a5a34', rough: 0.95 }, { p: [0.5, 0.88, 0.2] }, 10); } else for (let i = 0; i < 11; i++) { const a = i * 2.4, R = 0.12 + 0.075 * i, h = 1.55 - i * 0.09, g = new THREE.CylinderGeometry(0.0, 0.21 - i * 0.006, h, 6); k.add(g, { color: '#7fd8f5', color2: '#f0fcff', mix: (x, y) => y / 1.5, rough: 0.12, glow: 0.05 }, { p: [Math.cos(a) * R, h * 0.42, Math.sin(a) * R * 0.8], r: [Math.sin(a) * 0.5 * R, a, -Math.cos(a) * 0.55 * R] }); } G.cluster = k.build(); }
+    { const s = displacedRock(83, 3, 1), P = s.attributes.position, k = new Kit(lod), v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const l = v.length(); v.multiplyScalar((0.9 + 0.1 * l) / l); P.setXYZ(i, v.x, v.y, v.z); } k.add(s, T ? { color: '#7a5530', color2: '#a57c4a', mix: (x, y, z) => 0.5 + 0.5 * Math.sin(Math.atan2(x, z) * 34 + y * 4), rough: 0.95 } : { color: '#f3f8ff', color2: '#c9dcf4', mix: (x, y, z) => 0.5 + 0.5 * Math.sin(x * 5 + y * 7) * Math.cos(z * 6), rough: 0.9 }); if (T) for (const [x, y] of [[-0.16, 0.12], [0.16, 0.12], [0, -0.12]]) k.ball(0.1, { color: '#2e1c0e' }, { p: [x, y, 0.95], s: [1, 1, 0.4] }, 10); G.ball = k.build(); }
+    { const k = new Kit(lod), m = { color: T ? '#7a5c40' : '#5d4430', rough: 0.9, wood: 0.6 }; k.cyl(0.11, 0.2, 4.4, m, { p: [0, 0.22, 0], r: [0, 0, Math.PI / 2] }, 9); for (let i = 0; i < 9; i++) { const x = -1.9 + i * 0.47, q = i % 2 ? 1 : -1; k.cyl(0.03, 0.075, 1.0, m, { p: [x, 0.42, q * 0.32], r: [q * 1.05, 0, -0.5] }, 6); for (let j = 0; j < 3; j++) k.add(new THREE.ConeGeometry(0.17, 0.62, 5), { color: T ? '#4f8f2c' : '#2b6a42', color2: T ? '#8fc04a' : '#eef5ff', mix: (a, b) => (b - 0.3) * 1.2, rough: 0.9 }, { p: [x + 0.12 * j - 0.1, 0.52 + 0.1 * j, q * (0.55 + 0.12 * j)], r: [q * (0.7 + 0.35 * j), j, 0.3 * j] }); } G.branch = k.build(); }
+    { // launch mound: a smooth kicker with a glowing chevron board
+      const W = 1.5, Z = 2.4, nx = 14, nz = 22, g = new THREE.PlaneGeometry(1, 1, nx, nz), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const u = P.getX(i) * 2, t = P.getY(i) + 0.5, e = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(u), 5))); const h = ObstacleModels.rampHeight(t) * e + 0.10 * e * Math.sin(Math.PI * Math.min(1, t * 1.1)); P.setXYZ(i, u * (W + 0.55 * (1 - 0.35 * t)), h - 0.09, Z - t * Z * 2); } g.computeVertexNormals(); const k = new Kit(lod); k.add(g, T ? { color: '#e4bd84', color2: '#c99a5e', mix: (x, y) => 1 - y, rough: 0.95 } : { color: '#f8fbff', color2: '#cfe0f6', mix: (x, y) => 1 - y, rough: 0.9 }); const back = new THREE.PlaneGeometry(W * 2.3, 1.0); k.add(back, { color: T ? '#b98a52' : '#cfe0f5', rough: 0.95 }, { p: [0, 0.42, -Z + 0.02], r: [0, Math.PI, 0] });
+      for (let i = 0; i < 3; i++) for (const q of [1, -1]) { const t = 0.38 + i * 0.17, h = ObstacleModels.rampHeight(t), h2 = ObstacleModels.rampHeight(t + 0.05), a = Math.atan2(h2 - h, 0.05 * Z * 2); k.box(0.82, 0.045, 0.2, { color: i === 1 ? '#fff0c2' : '#ffb02e', glow: 0.85, rough: 0.4 }, { p: [q * 0.36, h + 0.0, Z - t * Z * 2], r: [a, q * 0.55, 0] }, 0.015); } G.mound = k.build(); }
+    { const s = new THREE.CircleGeometry(1, 40), P = s.attributes.position; for (let i = 1; i < P.count; i++) { const a = Math.atan2(P.getY(i), P.getX(i)), q = 1 + 0.10 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 5); P.setXY(i, P.getX(i) * q * 1.55, P.getY(i) * q * 2.5); } s.rotateX(-Math.PI / 2); s.computeVertexNormals(); const k = new Kit(lod); k.add(s, { color: T ? '#4a98a0' : '#a9e2f7', color2: T ? '#7fc9c4' : '#eefbff', mix: (x, y, z) => 0.5 + 0.5 * Math.sin(x * 4 + Math.sin(z * 5) * 2), rough: 0.04, metal: 0.12 }, { p: [0, 0.045, 0] }); G.ice = k.build(); }
+    for (const g of Object.values(G)) g.computeBoundingSphere(); return G;
+  }
+  static rampHeight(t) { return t <= 0 || t >= 1 ? 0 : 0.98 * t * t * (3 - 2 * t) * 1.0; }
+  /** One batch per still model and detail level; the obstacle manager refills them every frame. */
+  batches() {
+    const c = this.chunks, out = {}; for (const k of Object.keys(this.geo[0])) out[k] = { r: this.geo[0][k].boundingSphere.radius + this.geo[0][k].boundingSphere.center.length(), cast: k !== 'ice', lods: this.geo.map(G => new Batch(G[k], k === 'tree' ? c.foliageMat : k[0] === 'r' ? c.rockMat : this.propMat, 72, { depth: k === 'tree' ? c.foliageDepth : null })) }; return out;
+  }
+  make(type) {
+    const o = new THREE.Group();
+    if (type === 'reindeer' || type === 'snowman') { const c = cloneSkinned(type === 'snowman' ? this.snow : this.deer); o.add(c); o.bones = {}; c.traverse(b => { if (b.isBone) o.bones[b.name] = b; if (b.isMesh) (o.skins ||= []).push(b); }); }
+    else if (type !== 'bridge') o.batch = type === 'rock' ? (Math.random() < 0.5 ? 'rockA' : 'rockB') : type === 'snowball' ? 'ball' : type;       // a plain transform; its copies are drawn by a batch
+    return o;
+  }
+}

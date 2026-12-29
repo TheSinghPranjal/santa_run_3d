@@ -1,0 +1,9 @@
+// Bundles the engine, models and shaders into one offline HTML file for the
+// Flutter asset folder, plus a stand-alone browser preview with its own HUD.
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+const root = new URL('..', import.meta.url).pathname, page = readFileSync(root + 'index.html', 'utf8');
+const bundle = async entry => (await build({ entryPoints: [root + entry], bundle: true, minify: !process.argv.includes('--dev'), format: 'iife', target: 'es2022', loader: { '.glb': 'binary' }, write: false, legalComments: 'none' })).outputFiles[0].text.replace(/<\/script/g, '<\\/script');
+mkdirSync(root + '../assets/game', { recursive: true }); mkdirSync(root + 'dist', { recursive: true });
+const js = await bundle('src/main.js'), out = page.replace('<!--SHELL-->\n', '').replace('/*BUNDLE*/', () => js); writeFileSync(root + '../assets/game/index.html', out); console.log('assets/game/index.html', (out.length / 1048576).toFixed(2), 'MB');
+try { const shell = readFileSync(root + 'src/shell/preview.html', 'utf8'), pj = await bundle('src/shell/preview.js'), p = page.replace('<!--SHELL-->', () => shell.replace('FONT_B64', readFileSync(root + 'src/shell/font.woff2').toString('base64'))).replace('/*BUNDLE*/', () => pj).replace('</title>', () => '</title>\n<meta name="claude:search" content="Playable 3D endless downhill skateboarding game starring Santa Claus. Steer, jump, drift and use power-ups while dodging obstacles and collecting coins and gifts. Four worlds: a golden tropical bay, a snowy peak, a moonlit lagoon and an aurora ridge. An endless runner built with Three.js.">'); writeFileSync(root + 'dist/preview.html', p); console.log('dist/preview.html', (p.length / 1048576).toFixed(2), 'MB'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
